@@ -1,0 +1,38 @@
+MIT License
+
+Copyright (c) 2026 cryptocurrencyapi.net
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+TRADEMARK NOTICE
+
+The above license applies to the source code. It does not grant any right to
+use the name "cryptocurrencyapi.net", the cryptocurrencyapi.net logo, or any
+confusingly similar mark.
+
+You may fork, modify and redistribute this software, including commercially.
+You may state, factually, that your work is derived from or compatible with
+cryptocurrencyapi.net Cabinet. You may not present a modified build as an
+official cryptocurrencyapi.net release, or use the name or logo in a way that
+suggests endorsement by or affiliation with cryptocurrencyapi.net.
+
+This matters because the software custodies wallet keys: users must be able to
+tell an official build from a modified one by its name alone.

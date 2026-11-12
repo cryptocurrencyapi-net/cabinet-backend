@@ -1,0 +1,27 @@
+# The backend as a systemd service (docs/install.md, step 4).
+# Expects the code in /opt/cabinet/cabinet-backend, built, owned by the user `cabinet`:
+#   sudo cp cabinet-backend.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now cabinet-backend
+# Settings are in /opt/cabinet/cabinet-backend/.env; logs: journalctl -u cabinet-backend
+[Unit]
+Description=Cabinet backend
+After=network-online.target
+Wants=network-online.target
+# With MySQL on this server, also start after it:
+#After=network-online.target mysql.service
+
+[Service]
+User=cabinet
+WorkingDirectory=/opt/cabinet/cabinet-backend
+# systemd already keeps one instance, so the pid file is off.
+Environment=CABINET_NO_PIDFILE=1
+ExecStart=/usr/bin/node dist/index.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

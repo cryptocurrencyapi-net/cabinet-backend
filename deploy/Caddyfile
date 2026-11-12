@@ -1,0 +1,19 @@
+# HTTPS in front of both services on one domain (docs/install.md, step 5; docs/deploy.md, "TLS").
+# Replace cabinet.example.com with your domain (its A record must point here);
+# Caddy gets and renews the certificate itself. The callback URL then is
+# https://cabinet.example.com (Settings -> Callbacks), and both services take
+# TRUST_PROXY=loopback (Caddy on the same machine) and keep HOST=127.0.0.1.
+cabinet.example.com {
+	# Merchant API and service callbacks go straight to the backend.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3001
+	}
+	handle /hook/* {
+		reverse_proxy 127.0.0.1:3001
+	}
+
+	# Everything else — the interface, which forwards /v1 to the backend itself.
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
+}

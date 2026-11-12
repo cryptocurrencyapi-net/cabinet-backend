@@ -1,0 +1,24 @@
+# The frontend (cabinet-frontend) as a systemd service (docs/install.md, step 4).
+# Expects the code in /opt/cabinet/cabinet-frontend, built, owned by the user `cabinet`:
+#   sudo cp cabinet-frontend.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now cabinet-frontend
+# Settings are in /opt/cabinet/cabinet-frontend/.env; logs: journalctl -u cabinet-frontend
+[Unit]
+Description=Cabinet frontend
+After=network-online.target cabinet-backend.service
+Wants=network-online.target
+
+[Service]
+User=cabinet
+WorkingDirectory=/opt/cabinet/cabinet-frontend
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node dist-server/index.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target
