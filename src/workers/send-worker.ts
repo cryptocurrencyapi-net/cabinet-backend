@@ -146,10 +146,12 @@ const NO_ANSWER_ERROR = 'No answer after the signatures were sent: the transacti
  * After the signatures left: did the service say what became of the transaction? A coded refusal is
  * its answer, nothing was sent. No answer at all (a timeout, a broken connection, a proxy's error
  * page) or the service's own breakdown (`internal_error`) is not one: the transaction may be out.
+ * Nor is `broadcast_unknown` that came without the hash to look it up by: it says the transaction
+ * may be out, in so many words.
  */
 function outcomeUnknown(err: unknown): boolean {
   if (err instanceof CoreBusyError) return false; // not executed, the service says so
-  return !(err instanceof CoreApiError) || err.code === 'internal_error';
+  return !(err instanceof CoreApiError) || err.code === 'internal_error' || err.code === 'broadcast_unknown';
 }
 
 /**
@@ -1327,7 +1329,7 @@ async function runPush(sendId: number): Promise<PushResult> {
       if (reason.includes('nonce too low') || reason.includes('already known')) {
         throw new PushError(409, 'The original transaction is already in a block — press Check');
       }
-      throw new PushError(400, err.message);
+      throw new PushError(400, explainRefusal(err) || err.message);
     }
     throw new PushError(400, err?.message || String(err));
   }

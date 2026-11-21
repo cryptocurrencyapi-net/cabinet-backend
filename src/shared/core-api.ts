@@ -108,6 +108,9 @@ export function explainRefusal(err: unknown): string {
     return `destination_not_activated: the recipient address does not exist yet, and the payment that creates it `
       + `must be at least ${typeof min === 'string' ? min : 'the base reserve'}`;
   }
+  if (err.code === 'broadcast_failed') {
+    return 'broadcast_failed: no node of the network got the transaction, nothing was sent — try again';
+  }
   if (err.code === 'amount_below_dust') {
     return 'amount_below_dust: the network does not relay an output this small — send more';
   }
@@ -309,12 +312,22 @@ export interface BroadcastResult {
 
 export type PreparedSignatures = Record<string, string | Record<string, string>>;
 
+/**
+ * How long to wait for the answer to a send. When no node says "accepted", the
+ * service sends the same transaction on to other nodes in waves for up to 15 s,
+ * and the first UTXO wave alone lasts up to 30 s. Cutting the request short loses
+ * its answer: instead of `503 broadcast_failed` (nothing went out, the send goes
+ * back to the queue by itself) there is no answer at all, and the send becomes
+ * Unknown for a person to decide.
+ */
+const SEND_TIMEOUT = 45_000;
+
 export async function coreSendPreparedTransaction(blockchain: string, txId: string, signatures: PreparedSignatures): Promise<BroadcastResult> {
   let data: any;
   try {
-    data = await corePost(blockchain, 'sendPreparedTransaction', { tx_id: txId, signatures }, 15000);
+    data = await corePost(blockchain, 'sendPreparedTransaction', { tx_id: txId, signatures }, SEND_TIMEOUT);
   } catch (err) {
-    const txid = err instanceof CoreApiError && err.code === 'service_unavailable' ? err.values?.txid : null;
+    const txid = err instanceof CoreApiError && err.code === 'broadcast_unknown' ? err.values?.txid : null;
     if (typeof txid === 'string' && txid) return { txid, unknown: true };
     throw err;
   }
@@ -323,7 +336,7 @@ export async function coreSendPreparedTransaction(blockchain: string, txId: stri
 }
 
 export function isRetryableNotSent(err: unknown): boolean {
-  return err instanceof CoreApiError && err.code === 'service_unavailable' && !err.values?.txid;
+  return err instanceof CoreApiError && (err.code === 'broadcast_failed' || err.code === 'service_unavailable');
 }
 
 export function shortfallFromRefusal(err: unknown): { balance_deficit: string; from_balance: string } | null {
