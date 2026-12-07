@@ -327,7 +327,7 @@ async function processSend(send: any): Promise<void> {
         ? await prepareStakeStep(send, blockchain)
         : await corePrepareTransaction(blockchain, await buildPrepareBody(send, wallet, feePayer?.address, pool));
     } catch (err) {
-      if (isDustSweep(send) && err instanceof CoreApiError && err.code === 'insufficient_balance') {
+      if (isDustSweep(send) && err instanceof CoreApiError && err.code === 'insufficient_funds') {
         await cancelDustSweep(send, err.message);
         return;
       }

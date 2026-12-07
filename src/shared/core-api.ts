@@ -96,8 +96,8 @@ export class CoreApiError extends Error {
 
 export function explainRefusal(err: unknown): string {
   if (!(err instanceof CoreApiError)) return '';
-  if (err.code === 'insufficient_balance' && err.values?.have != null && err.values?.need != null) {
-    return `insufficient_balance: the address holds ${err.values.have}, the transfer needs ${err.values.need}`;
+  if (err.code === 'insufficient_funds' && err.values?.have != null && err.values?.need != null) {
+    return `insufficient_funds: the address holds ${err.values.have}, the transfer needs ${err.values.need}`;
   }
   if (err.code === 'destination_tag_required') {
     return 'destination_tag_required: the recipient accepts payments only with a destination tag — '
@@ -340,7 +340,7 @@ export function isRetryableNotSent(err: unknown): boolean {
 }
 
 export function shortfallFromRefusal(err: unknown): { balance_deficit: string; from_balance: string } | null {
-  if (!(err instanceof CoreApiError) || err.code !== 'insufficient_balance') return null;
+  if (!(err instanceof CoreApiError) || err.code !== 'insufficient_funds') return null;
   if (err.values?.address) return null;
   const have = err.values?.have;
   const need = err.values?.need;
