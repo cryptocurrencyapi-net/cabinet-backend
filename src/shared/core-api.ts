@@ -270,27 +270,27 @@ export interface CoreTx {
 }
 
 export async function coreGetTx(blockchain: string, txHash: string): Promise<CoreTx> {
-  const data = await coreGet(blockchain, 'getTransactionByHash', { tx_hash: txHash });
+  const data = await coreGet(blockchain, 'getTransactionByHash', { txid: txHash });
   if (data?.status === undefined) throw new Error('No status in response');
-  const blockRaw = data.block;
+  const heightRaw = data.height;
   const parsed = data.parsed || null;
   const feeRaw = parsed?.fee;
   return {
     status: Number(data.status),
-    blockNumber: blockRaw != null && blockRaw !== '' ? Number(blockRaw) : null,
+    blockNumber: heightRaw != null && heightRaw !== '' ? Number(heightRaw) : null,
     fee: typeof feeRaw === 'string' ? feeRaw : null,
     parsed,
-    txHash: typeof data.tx_hash === 'string' && data.tx_hash && data.tx_hash !== txHash ? data.tx_hash : null,
+    txHash: typeof data.txid === 'string' && data.txid && data.txid !== txHash ? data.txid : null,
   };
 }
 
 export async function coreGetAddressTransactions(
   blockchain: string,
   address: string,
-  opts: { token?: string; limit?: number; minAmount?: string } = {},
+  opts: { contract?: string; limit?: number; minAmount?: string } = {},
 ): Promise<any[]> {
   const params: Record<string, string> = { address };
-  if (opts.token) params.token = opts.token;
+  if (opts.contract) params.contract = opts.contract;
   if (opts.limit) params.limit = String(opts.limit);
   if (opts.minAmount) params.min_amount = opts.minAmount;
   const data = await coreGet(blockchain, 'getAddressTransactions', params, 15000);
@@ -322,17 +322,17 @@ export type PreparedSignatures = Record<string, string | Record<string, string>>
  */
 const SEND_TIMEOUT = 45_000;
 
-export async function coreSendPreparedTransaction(blockchain: string, txId: string, signatures: PreparedSignatures): Promise<BroadcastResult> {
+export async function coreSendPreparedTransaction(blockchain: string, preparedId: string, signatures: PreparedSignatures): Promise<BroadcastResult> {
   let data: any;
   try {
-    data = await corePost(blockchain, 'sendPreparedTransaction', { tx_id: txId, signatures }, SEND_TIMEOUT);
+    data = await corePost(blockchain, 'sendPreparedTransaction', { prepared_id: preparedId, signatures }, SEND_TIMEOUT);
   } catch (err) {
     const txid = err instanceof CoreApiError && err.code === 'broadcast_unknown' ? err.values?.txid : null;
     if (typeof txid === 'string' && txid) return { txid, unknown: true };
     throw err;
   }
-  if (typeof data?.result !== 'string' || !data.result) throw new Error('No transaction hash in response');
-  return { txid: data.result, unknown: false };
+  if (typeof data?.txid !== 'string' || !data.txid) throw new Error('No transaction hash in response');
+  return { txid: data.txid, unknown: false };
 }
 
 export function isRetryableNotSent(err: unknown): boolean {
@@ -379,6 +379,7 @@ export async function coreGetCredits(): Promise<number> {
 
 export interface PolledUpdate {
   id: number;
+  /** When the event happened, Unix seconds. */
   created_at: number;
   data: any;
 }
@@ -429,6 +430,7 @@ export interface EnergyOrder {
   duration: number;
   cost: number;
   refunded: number;
+  /** When the energy is taken back, Unix seconds. */
   expires_at: number | null;
   txid: string | null;
 }
@@ -457,7 +459,7 @@ export async function coreGetAccountResource(blockchain: string, address: string
 }
 
 export async function coreGetCanDelegatedMaxSize(blockchain: string, owner: string): Promise<number> {
-  const data = await coreGet(blockchain, 'getCanDelegatedMaxSize', { owner_address: owner, resource: 'ENERGY' });
+  const data = await coreGet(blockchain, 'getCanDelegatedMaxSize', { address: owner, resource: 'ENERGY' });
   return Number(data?.max_size || 0);
 }
 

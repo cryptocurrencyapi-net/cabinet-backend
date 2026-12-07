@@ -105,7 +105,7 @@ export async function manualDeposit(wallet: any, input: ManualDepositInput): Pro
 
   if (address && getBlockchainConfig(wallet.blockchain).addressScan) {
     const list = await coreGetAddressTransactions(wallet.blockchain, address, {
-      token: asset && asset !== '_' ? asset : undefined,
+      contract: asset && asset !== '_' ? asset : undefined,
       limit: LOOKUP_LIMIT,
     });
     entries = list.map((e: any) => ({

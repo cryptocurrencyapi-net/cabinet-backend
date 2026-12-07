@@ -379,7 +379,7 @@ async function processSend(send: any): Promise<void> {
     }
 
     logEvent(send.user_id, send.wallet_id, 'addr', send.from_address, `Prepare send #${send.id}: ${sendDesc}`,
-      `tx_id=${prepRes.tx_id}${feePayer ? `, fee paid by ${feePayer.address}` : ''}`
+      `prepared_id=${prepRes.prepared_id}${feePayer ? `, fee paid by ${feePayer.address}` : ''}`
         + (pool ? `, from ${describePool(pool)}` : '')
         + (prepRes.fee_calculation?.fee_rate != null ? `, fee rate ${prepRes.fee_calculation.fee_rate}` : ''));
 
@@ -390,7 +390,7 @@ async function processSend(send: any): Promise<void> {
       await applyNativeBalance(send.wallet_id, feePayer.id, String(prepRes.fee_payer_balance));
     }
 
-    const txId = prepRes.tx_id;
+    const preparedId = prepRes.prepared_id;
     const hashes = prepRes.hashes as Record<string, string | string[]>;
     const fee = prepRes.effective_fee || null;
     const effectiveAmount = prepRes.effective_amount ? String(prepRes.effective_amount) : null;
@@ -405,7 +405,7 @@ async function processSend(send: any): Promise<void> {
     const signatures = signPrepared(blockchain, hashes, privateKey, signerKeyLookup(signers, wallet, blockchain));
 
     broadcasting = true;
-    const broadcast = await coreSendPreparedTransaction(blockchain, txId, signatures);
+    const broadcast = await coreSendPreparedTransaction(blockchain, preparedId, signatures);
     const txHash = broadcast.txid;
     sentTxid = txHash;
 
@@ -568,7 +568,7 @@ async function processEnergyRent(send: any, wallet: any): Promise<void> {
     logEvent(send.user_id, send.wallet_id, 'addr', send.to_address,
       `Energy rented for send #${send.id}`,
       `order #${order.id}: ${energy} energy for ${queued} queued send(s), ${order.cost} credits`
-        + (order.expires_at ? `, until ${new Date(order.expires_at).toISOString()}` : ''));
+        + (order.expires_at ? `, until ${new Date(order.expires_at * 1000).toISOString()}` : ''));
     notifySends(send.wallet_id);
     if (order.txid) fillRentBlock(send, wallet.blockchain, order.txid).catch(() => {});
     return;
@@ -1031,7 +1031,7 @@ export async function buildPrepareBody(send: any, wallet: any, feePayer?: string
 
   const token = await findToken(send.wallet_id, send.token_contract);
   if (!token) throw new Error(`Token ${send.token_contract} not found`);
-  body.token = token.contract;
+  body.contract = token.contract;
   body.decimals = token.decimals;
   if (wallet.blockchain === 'ton' && send.type === 'forward') body.ton_excess_to = send.to_address;
   return body;
@@ -1274,10 +1274,10 @@ async function runPush(sendId: number): Promise<PushResult> {
 
     logEvent(send.user_id, send.wallet_id, 'addr', send.from_address,
       `Push send #${send.id}`,
-      `nonce ${send.nonce}, ${describeFees(previous)} → ${describeFees(built)}, tx_id=${prepRes.tx_id}`);
+      `nonce ${send.nonce}, ${describeFees(previous)} → ${describeFees(built)}, prepared_id=${prepRes.prepared_id}`);
 
     const signatures = signHashes(blockchain, privateKey, prepRes.hashes as Record<string, string>);
-    const broadcast = await coreSendPreparedTransaction(blockchain, prepRes.tx_id, signatures)
+    const broadcast = await coreSendPreparedTransaction(blockchain, prepRes.prepared_id, signatures)
       .catch((err) => (outcomeUnknown(err) ? pushOutcomeUnknown(send, err) : Promise.reject(err)));
     const txHash = broadcast.txid;
     if (broadcast.unknown) {
@@ -1363,7 +1363,7 @@ async function runSpeedUp(send: any, blockchain: string): Promise<PushResult> {
   if (!wallet) throw new PushError(404, 'Not found');
 
   const oldTxid = send.txid as string;
-  const body: Record<string, any> = { tx_hash: oldTxid, fee_rate: 'fast', change_address: send.from_address };
+  const body: Record<string, any> = { txid: oldTxid, fee_rate: 'fast', change_address: send.from_address };
   if (isSweepSend(send)) {
     body.reduce_amount = true;
   } else {
@@ -1380,11 +1380,11 @@ async function runSpeedUp(send: any, blockchain: string): Promise<PushResult> {
     const newRate = prepRes.fee_calculation?.fee_rate != null ? String(prepRes.fee_calculation.fee_rate) : '';
     const unit = getBlockchain(blockchain).config.feeInfo?.unit || '';
     logEvent(send.user_id, send.wallet_id, 'addr', send.from_address, `Push send #${send.id}`,
-      `replace ${oldTxid}, fee rate ${previousRate || '?'} → ${newRate || '?'} ${unit}, tx_id=${prepRes.tx_id}`);
+      `replace ${oldTxid}, fee rate ${previousRate || '?'} → ${newRate || '?'} ${unit}, prepared_id=${prepRes.prepared_id}`);
 
     const signatures = await signWithWalletKeys(prepRes, wallet, blockchain, send.address_id);
 
-    const broadcast = await coreSendPreparedTransaction(blockchain, prepRes.tx_id, signatures)
+    const broadcast = await coreSendPreparedTransaction(blockchain, prepRes.prepared_id, signatures)
       .catch((err) => (outcomeUnknown(err) ? pushOutcomeUnknown(send, err) : Promise.reject(err)));
     const txHash = broadcast.txid;
     if (broadcast.unknown) {
@@ -1486,11 +1486,11 @@ export async function speedUpIncoming(wallet: any, txid: string): Promise<any> {
       .where('is_fixed', true).where('enabled', true)
       .orderByRaw('CASE WHEN id = ? THEN 0 ELSE 1 END, id', [wallet.primary_address_id || 0]) as any[];
     prepRes = await coreSpeedUpTransaction(blockchain, {
-      tx_hash: parentTxid, address: addr.address, fee_rate: 'fast',
+      txid: parentTxid, from: addr.address, fee_rate: 'fast',
       additional_from: [...new Set([addr.address, ...fixed.map((r) => r.address)])].slice(0, POOL_LIMIT),
     });
     const signatures = await signWithWalletKeys(prepRes, wallet, blockchain, addr.id);
-    broadcast = await coreSendPreparedTransaction(blockchain, prepRes.tx_id, signatures);
+    broadcast = await coreSendPreparedTransaction(blockchain, prepRes.prepared_id, signatures);
   } catch (err: any) {
     if (err instanceof PushError) throw err;
     if (err instanceof CoreBusyError) throw new PushError(503, 'The service asked to wait', { retry_after_ms: err.retryAfter });

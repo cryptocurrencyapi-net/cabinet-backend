@@ -27,8 +27,8 @@ function fail(method: string, res: { status: number; data: any }): never {
 export async function watchAddress(blockchain: string, address: string, url: string | null, ttlSeconds: number): Promise<number> {
   const body: Record<string, unknown> = { address, ttl_seconds: ttlSeconds };
   if (url) body.url = url;
-  const res = await corePostRaw(blockchain, 'watch-address', body);
-  if (!res.ok) fail('watch-address', res);
+  const res = await corePostRaw(blockchain, 'watchAddress', body);
+  if (!res.ok) fail('watchAddress', res);
   return Number(res.data?.id);
 }
 
@@ -40,8 +40,8 @@ export async function watchAddress(blockchain: string, address: string, url: str
 export async function watchTxid(blockchain: string, txid: string, url: string | null): Promise<number> {
   const body: Record<string, unknown> = { txid };
   if (url) body.url = url;
-  const res = await corePostRaw(blockchain, 'watch-txid', body);
-  if (!res.ok) fail('watch-txid', res);
+  const res = await corePostRaw(blockchain, 'watchTransaction', body);
+  if (!res.ok) fail('watchTransaction', res);
   return Number(res.data?.id);
 }
 
@@ -51,7 +51,7 @@ export async function watchTxid(blockchain: string, txid: string, url: string | 
  * expired, and in either case there is nothing left for us to remove.
  */
 export async function unwatchAddress(blockchain: string, id: number): Promise<void> {
-  const res = await corePostRaw(blockchain, 'unwatch-address', { id });
+  const res = await corePostRaw(blockchain, 'unwatchAddress', { id });
   if (res.ok || res.data?.error === 'subscription_not_found') return;
-  fail('unwatch-address', res);
+  fail('unwatchAddress', res);
 }
