@@ -3,13 +3,13 @@ import { changed, countersLater } from '../events/bus.js';
 import { getNativeSymbol, derivePrivateKey, signHashes, getAddressPublicKey } from '../wallets/service.js';
 import {
   corePrepareTransaction, coreSendPreparedTransaction, coreGetTx, coreBusyFor, CoreBusyError, CoreApiError, coreSpeedUpTransaction,
-  coreDelegateResource, coreUndelegateResource, coreGetDelegatedResource, isRetryableNotSent, shortfallFromRefusal, explainRefusal,
+  coreDelegate, coreUndelegate, coreGetDelegation, isRetryableNotSent, shortfallFromRefusal, explainRefusal,
   type PreparedSignatures,
 } from '../shared/core-api.js';
 import { notifySend, verifySendTx, enqueueVerify, markSendConfirming } from './tx-processor.js';
 import { applyNativeBalance, refreshAddresses, refreshBalance, sumDecimalStrings } from '../wallets/balance.js';
 import { rentEnergy, isTransientEnergyError, BELOW_MINIMUM_ORDER } from '../shared/energy.js';
-import { delegatableSun, trxToSun, SUN } from '../shared/stake.js';
+import { delegatableSun, trxToSun, sunToTrx, SUN } from '../shared/stake.js';
 import { getHookUrl } from './watch-worker.js';
 import { watchTxid } from '../shared/watch-api.js';
 import { decrypt } from '../shared/crypto.js';
@@ -612,7 +612,7 @@ const RECLAIM_RETRY_MS = 60_000;
 async function prepareStakeStep(send: any, blockchain: string): Promise<any | null> {
   const sun = trxToSun(send.amount);
   const body = {
-    owner_address: send.from_address, receiver_address: send.to_address, balance: sun, resource: 'ENERGY' as const,
+    address: send.from_address, receiver: send.to_address, amount: sunToTrx(sun), resource: 'energy' as const,
   };
 
   if (send.type === 'energy-delegate') {
@@ -621,19 +621,20 @@ async function prepareStakeStep(send: any, blockchain: string): Promise<any | nu
       await releaseStep(send, `stake taken meanwhile (${Math.floor(free / SUN)} TRX free), replanning`);
       return null;
     }
-    return { ...await coreDelegateResource(blockchain, body), effective_amount: send.amount };
+    return { ...await coreDelegate(blockchain, body), effective_amount: send.amount };
   }
 
   if (await countQueuedTokenSends(send.wallet_id, send.to_address) > 0) {
     await postponeStep(send, 'waits for queued token sends of the address', RECLAIM_RETRY_MS);
     return null;
   }
-  const onChain = await coreGetDelegatedResource(blockchain, send.from_address, send.to_address);
-  if (onChain == null) {
+  const delegated = await coreGetDelegation(blockchain, send.from_address, send.to_address);
+  if (delegated == null) {
     await postponeStep(send, 'delegation could not be read from the chain', RECLAIM_RETRY_MS);
     return null;
   }
-  if (onChain <= 0) {
+  const onChain = trxToSun(delegated);
+  if (!(onChain > 0)) {
     const now = Date.now();
     await getDb()('sends').where('id', send.id).update({
       status: SendStatus.Confirmed, effective_amount: '0', error: null, updated_at: now,
@@ -643,8 +644,8 @@ async function prepareStakeStep(send: any, blockchain: string): Promise<any | nu
     notifySends(send.wallet_id);
     return null;
   }
-  const balance = Math.min(sun, onChain);
-  return { ...await coreUndelegateResource(blockchain, { ...body, balance }), effective_amount: String(balance / SUN) };
+  const amount = sunToTrx(Math.min(sun, onChain));
+  return { ...await coreUndelegate(blockchain, { ...body, amount }), effective_amount: amount };
 }
 
 async function releaseStep(send: any, note: string): Promise<void> {
@@ -1012,6 +1013,9 @@ export async function buildPrepareBody(send: any, wallet: any, feePayer?: string
   };
   if (getBlockchain(wallet.blockchain).config.utxo) {
     body.fee_rate = send.type === 'forward' ? (wallet.forward_fee_level || 'slow') : (wallet.send_fee_level || 'normal');
+    // One confirmation, the same as `coreGetBalance` counts: the balance shown is what can be spent.
+    // Named, because left out it is the chain's `default_confirmations`.
+    body.confirmations = 1;
     if (pool) {
       body.from = pool.from.map((a) => a.address);
       if (pool.additional.length) body.additional_from = pool.additional.map((a) => a.address);
@@ -1071,9 +1075,9 @@ async function checkSentTxs(): Promise<void> {
     try {
       const info = await coreGetTx(send.blockchain, send.txid);
       logEvent(send.user_id, send.wallet_id, 'tx', send.txid, 'Check tx status',
-        `status=${info.status} (${Math.round(since / 1000)}s)`);
+        `confirmations=${info.confirmations} (${Math.round(since / 1000)}s)`);
 
-      if (info.status === -2) continue;
+      if (info.confirmations === -2) continue;
 
       const upd: any = { status: SendStatus.Mempool, error: null, updated_at: Date.now() };
       if (info.txHash) upd.txid = info.txHash;
@@ -1085,10 +1089,10 @@ async function checkSentTxs(): Promise<void> {
           `message ${send.txid} processed by transaction ${info.txHash}`);
       }
 
-      if (info.status > 0) {
+      if (info.confirmations > 0) {
         const fresh = await db('sends').where('id', send.id).first();
         if (fresh) await markSendConfirming(fresh, send.blockchain, { blockNumber: info.blockNumber, actualFee: info.fee });
-      } else if (info.status === -1) {
+      } else if (info.confirmations === -1) {
         const fresh = verifyingIds.has(send.id) ? null : await db('sends').where('id', send.id).first();
         if (fresh) {
           verifyingIds.add(send.id);
@@ -1477,8 +1481,8 @@ export async function speedUpIncoming(wallet: any, txid: string): Promise<any> {
   let addr: any;
   try {
     const parent = await coreGetTx(blockchain, parentTxid);
-    if (parent.status === -2) throw new PushError(400, CPFP_REFUSALS.transaction_not_found);
-    if (parent.status !== 0) throw new PushError(400, CPFP_REFUSALS.transaction_confirmed);
+    if (parent.confirmations === -2) throw new PushError(400, CPFP_REFUSALS.transaction_not_found);
+    if (parent.confirmations !== 0) throw new PushError(400, CPFP_REFUSALS.transaction_confirmed);
     addr = await largestOwnCredit(wallet, parent.parsed);
     if (!addr) throw new PushError(400, 'None of the recipients of this transaction is an address of this wallet');
 
@@ -1543,9 +1547,9 @@ export async function verifySendManual(sendId: number): Promise<boolean> {
       let inMempool = send.status === SendStatus.Mempool;
       if (!inMempool) {
         // For Sending/Sent/Unknown — check if tx appeared in network
-        const { status } = await coreGetTx(send.blockchain, send.txid);
-        logEvent(send.user_id, send.wallet_id, 'tx', send.txid, 'Manual tx check', `status=${status}`);
-        if (status !== -2) {
+        const { confirmations } = await coreGetTx(send.blockchain, send.txid);
+        logEvent(send.user_id, send.wallet_id, 'tx', send.txid, 'Manual tx check', `confirmations=${confirmations}`);
+        if (confirmations !== -2) {
           const upd: any = { status: SendStatus.Mempool, error: null, check_attempts: 0, updated_at: Date.now() };
           inMempool = !!(await db('sends').where('id', send.id)
             .whereIn('status', [SendStatus.Sending, SendStatus.Sent, SendStatus.Unknown]).update(upd));

@@ -63,7 +63,7 @@ async function pollChains() {
       // the same thing `sync_from_block`. Accept either so the cabinet keeps
       // reporting a sane position across the migration.
       const processed = data.processed_block || data.sync_from_block || 0;
-      const lag = data.lag != null ? Number(data.lag) : Math.max(0, safe - processed);
+      const lag = data.lag_blocks != null ? Number(data.lag_blocks) : Math.max(0, safe - processed);
 
       await upsertSetting(`chain_head_${blockchain}`, String(head));
       await upsertSetting(`chain_safe_${blockchain}`, String(safe));

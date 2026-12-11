@@ -421,7 +421,7 @@ export async function enrichDeposits(blockchain: string, txid: string): Promise<
 
   const parsed = info.parsed || {};
 
-  if (parsed.status === 'failed' || info.status === -1) {
+  if (info.confirmations === -1) {
     await db('deposits').whereIn('id', ids).update({ status: DepositStatus.Dropped, enriching_at: null });
     logEvent(pending[0].user_id, pending[0].wallet_id, 'tx', txid, 'Deposit dropped', 'transaction reverted', true);
     changed(pending[0].wallet_id, 'hits', true);
@@ -434,7 +434,7 @@ export async function enrichDeposits(blockchain: string, txid: string): Promise<
   // out on the word of the callback alone.
   if (!parsed.amounts || typeof parsed.amounts !== 'object') {
     logEvent(pending[0].user_id, pending[0].wallet_id, 'tx', txid, 'Deposit not verified',
-      `the service does not show this transaction (status ${info.status})`, true);
+      `the service does not show this transaction (confirmations ${info.confirmations})`, true);
     return;
   }
 
@@ -787,7 +787,7 @@ export async function verifyAndConfirm(dep: any, blockchain: string, nativeSymbo
   const db = getDb();
   if (!nativeSymbol) nativeSymbol = getNativeSymbol(blockchain);
 
-  const { verdict, status, error, retryAfter } = await classifyTx(blockchain, dep.txid);
+  const { verdict, confirmations, error, retryAfter } = await classifyTx(blockchain, dep.txid);
 
   if (retryAfter) {
     logEvent(dep.user_id, dep.wallet_id, 'tx', dep.txid, 'Verify deposit',
@@ -805,7 +805,7 @@ export async function verifyAndConfirm(dep: any, blockchain: string, nativeSymbo
   }
 
   if (verdict === 'dropped' || verdict === 'reverted') {
-    logEvent(dep.user_id, dep.wallet_id, 'tx', dep.txid, 'Verify deposit', `${verdict} (status=${status})`, true);
+    logEvent(dep.user_id, dep.wallet_id, 'tx', dep.txid, 'Verify deposit', `${verdict} (confirmations=${confirmations})`, true);
     await db('deposits').where('id', dep.id).update({ status: DepositStatus.Dropped });
     changed(dep.wallet_id, 'hits', true);
     return;
@@ -1104,7 +1104,7 @@ const NOT_FOUND_ATTEMPTS = 3;
 
 export async function classifyTx(blockchain: string, txid: string): Promise<{
   verdict: TxVerdict;
-  status: number | null;
+  confirmations: number | null;
   blockNumber: number | null;
   fee: string | null;
   error: string;
@@ -1119,7 +1119,7 @@ export async function classifyTx(blockchain: string, txid: string): Promise<{
     if (attempt) await sleep(1000);
     try {
       info = await coreGetTx(blockchain, txid);
-      if (info.status !== -2) break;
+      if (info.confirmations !== -2) break;
     } catch (err: any) {
       if (err instanceof CoreBusyError) {
         retryAfter = err.retryAfter;
@@ -1131,16 +1131,16 @@ export async function classifyTx(blockchain: string, txid: string): Promise<{
     }
   }
 
-  if (retryAfter) return { verdict: 'unknown', status: null, blockNumber: null, fee: null, error: lastError, retryAfter };
-  if (info === null) return { verdict: 'unknown', status: null, blockNumber: null, fee: null, error: lastError, retryAfter: 0 };
-  const { status, blockNumber, fee } = info;
-  if (status === -2) {
-    if (errors) return { verdict: 'unknown', status, blockNumber, fee, error: lastError || 'not found on some nodes', retryAfter: 0 };
-    return { verdict: 'dropped', status, blockNumber, fee, error: '', retryAfter: 0 };
+  if (retryAfter) return { verdict: 'unknown', confirmations: null, blockNumber: null, fee: null, error: lastError, retryAfter };
+  if (info === null) return { verdict: 'unknown', confirmations: null, blockNumber: null, fee: null, error: lastError, retryAfter: 0 };
+  const { confirmations, blockNumber, fee } = info;
+  if (confirmations === -2) {
+    if (errors) return { verdict: 'unknown', confirmations, blockNumber, fee, error: lastError || 'not found on some nodes', retryAfter: 0 };
+    return { verdict: 'dropped', confirmations, blockNumber, fee, error: '', retryAfter: 0 };
   }
-  if (status === -1) return { verdict: 'reverted', status, blockNumber, fee, error: '', retryAfter: 0 };
-  if (status === 0) return { verdict: 'mempool', status, blockNumber, fee, error: '', retryAfter: 0 };
-  return { verdict: 'confirmed', status, blockNumber, fee, error: '', retryAfter: 0 };
+  if (confirmations === -1) return { verdict: 'reverted', confirmations, blockNumber, fee, error: '', retryAfter: 0 };
+  if (confirmations === 0) return { verdict: 'mempool', confirmations, blockNumber, fee, error: '', retryAfter: 0 };
+  return { verdict: 'confirmed', confirmations, blockNumber, fee, error: '', retryAfter: 0 };
 }
 
 /**
@@ -1158,7 +1158,7 @@ export async function verifySendTx(send: any, blockchain: string): Promise<void>
   const fresh = await db('sends').where('id', send.id).first();
   if (!fresh) return;
   send = { ...send, ...fresh };
-  let { verdict, status, blockNumber, fee, error, retryAfter } = await classifyTx(blockchain, send.txid);
+  let { verdict, confirmations, blockNumber, fee, error, retryAfter } = await classifyTx(blockchain, send.txid);
 
   if (verdict === 'dropped' && send.prev_txids) {
     const previous = String(send.prev_txids).split(',').filter(Boolean);
@@ -1172,7 +1172,7 @@ export async function verifySendTx(send: any, blockchain: string): Promise<void>
         `${send.txid} is gone, ${oldTxid} is ${alt.verdict}`);
       send.txid = oldTxid;
       send.prev_txids = displaced;
-      ({ verdict, status, blockNumber, fee, error, retryAfter } = alt);
+      ({ verdict, confirmations, blockNumber, fee, error, retryAfter } = alt);
       break;
     }
   }
@@ -1210,7 +1210,7 @@ export async function verifySendTx(send: any, blockchain: string): Promise<void>
     }
   } else if (verdict === 'dropped' || verdict === 'reverted') {
     const errorMsg = verdict === 'reverted' ? 'Transaction reverted' : 'Transaction dropped or not found';
-    logEvent(send.user_id, send.wallet_id, 'tx', send.txid, 'Verify send', `${verdict} (status=${status})`, true);
+    logEvent(send.user_id, send.wallet_id, 'tx', send.txid, 'Verify send', `${verdict} (confirmations=${confirmations})`, true);
     await db('sends').where('id', send.id).update({ status: SendStatus.Error, error: errorMsg, updated_at: now });
     if (!SEND_EVENT[send.type]?.silent) await notifySend(send, blockchain, 'error', { error: errorMsg });
     await refreshAfterEvent(send.wallet_id, send.address_id,

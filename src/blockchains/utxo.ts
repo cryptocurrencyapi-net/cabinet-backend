@@ -290,7 +290,7 @@ export function registerUtxoChain(net: UtxoNetwork): void {
     txHint: '64 hex, no 0x',
     addressScan: true,
     tokenStandard: '',
-    feeInfo: { label: 'Fee rate', unit: net.feeUnit, method: 'getFeeRate', decimals: 0 },
+    feeInfo: { label: 'Fee rate', unit: net.feeUnit, decimals: 0 },
     derivationPath: utxoPath(net, 'N'),
     utxo: true,
     replaceByFee: net.replaceByFee,

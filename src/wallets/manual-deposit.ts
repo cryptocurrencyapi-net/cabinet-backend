@@ -34,7 +34,7 @@ interface TxEntry {
   ts?: number;
   status: unknown;
   amounts: Record<string, Record<string, string>>;
-  tag?: string | null;
+  tag?: string | number | null;
   service?: string | null;
 }
 
@@ -127,7 +127,7 @@ export async function manualDeposit(wallet: any, input: ManualDepositInput): Pro
     entries = [{
       txid,
       height: info.blockNumber,
-      status: info.status,
+      status: info.confirmations,
       amounts: info.parsed?.amounts || {},
       tag: info.parsed?.tag ?? null,
       service: info.parsed?.service ?? null,

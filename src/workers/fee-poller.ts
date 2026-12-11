@@ -54,7 +54,7 @@ async function pollFees() {
     if (!cfg.feeInfo) continue;
 
     try {
-      const { rate: raw, nextBaseFee } = await coreGetFeeRate(blockchain, cfg.feeInfo.method);
+      const { rate: raw, nextBaseFee } = await coreGetFeeRate(blockchain);
       if (nextBaseFee) latestBaseFee.set(blockchain, nextBaseFee);
       else latestBaseFee.delete(blockchain);
       latestFeeRate.set(blockchain, raw);

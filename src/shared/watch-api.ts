@@ -2,7 +2,7 @@
  * Client for the service's watchlist API.
  *
  * Same host and same credentials as the rest of the Core API — `settings.proxy_url`
- * plus `settings.core_api_key` in the `X-Api-Key` header. The token needs the
+ * plus `settings.core_api_key` in the `X-API-Token` header. The token needs the
  * `watchlist.subscriptions.manage` permission; without it the service answers 403.
  *
  * Subscriptions are idempotent per (client_id, anchor): the cabinet is a single

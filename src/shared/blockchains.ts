@@ -3,11 +3,11 @@
  * All blockchain-specific logic lives here. The rest of the app is chain-agnostic.
  */
 
+/** A chain whose fee has one price per unit of size; the price itself is the `normal` level of `getFeeRate`. */
 export interface FeeInfo {
-  label: string;    // "Gas" for EVM, "Energy" for Tron
-  unit: string;     // "Gwei" for EVM, "Sun" for Tron
-  method: string;   // "getGasPrice" for EVM, "getEnergyPrice" for Tron
-  decimals: number; // 9 for Gwei (wei→Gwei), 0 for Sun, etc.
+  label: string;    // "Gas" for EVM, "Fee rate" for UTXO
+  unit: string;     // what `getFeeRate` counts in: "Gwei" for EVM, "sat/vB" for Bitcoin
+  decimals: number; // decimal places to shift the rate by for display; 0 — shown as the service gives it
 }
 
 export interface BlockchainConfig {

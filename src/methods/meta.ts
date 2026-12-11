@@ -149,9 +149,10 @@ export const chainFeeLevels = defineMethod({
   errors: { not_applicable: 'Not a UTXO network', upstream_error: 'The service did not answer' },
   async handler(_ctx, input) {
     const id = bc(input.blockchain);
-    if (!getBlockchainConfig(id).utxo) throw invalid('not_applicable', `${id} has no fee rate levels`);
+    const cfg = getBlockchainConfig(id);
+    if (!cfg.utxo) throw invalid('not_applicable', `${id} has no fee rate levels`);
     try {
-      return await coreGetFeeLevels(id);
+      return { ...await coreGetFeeLevels(id), unit: cfg.feeInfo?.unit ?? '' };
     } catch (err: any) {
       throw upstream('upstream_error', err?.message || String(err));
     }

@@ -179,14 +179,14 @@ function buildUrl(baseUrl: string, chain: string, path: string, params?: Record<
 export async function coreGet(blockchain: string, method: string, params?: Record<string, string>, timeout = DEFAULT_TIMEOUT): Promise<any> {
   const { baseUrl, apiKey } = await getSettings();
   const url = buildUrl(baseUrl, getChainCode(blockchain), method, params);
-  const res = await coreFetch(url, { headers: { 'X-Api-Key': apiKey } }, timeout);
+  const res = await coreFetch(url, { headers: { 'X-API-Token': apiKey } }, timeout);
   return readBody(res);
 }
 
 export async function coreGetGlobal(path: string, params?: Record<string, string>, timeout = DEFAULT_TIMEOUT): Promise<any> {
   const { baseUrl, apiKey } = await getSettings();
   const qs = params ? '?' + new URLSearchParams(params).toString() : '';
-  const res = await coreFetch(`${baseUrl}/api/${path}${qs}`, { headers: { 'X-Api-Key': apiKey } }, timeout);
+  const res = await coreFetch(`${baseUrl}/api/${path}${qs}`, { headers: { 'X-API-Token': apiKey } }, timeout);
   return readBody(res);
 }
 
@@ -194,7 +194,7 @@ export async function corePostGlobal(path: string, body: object, timeout = DEFAU
   const { baseUrl, apiKey } = await getSettings();
   const res = await coreFetch(`${baseUrl}/api/${path}`, {
     method: 'POST',
-    headers: { 'X-Api-Key': apiKey, 'Content-Type': 'application/json' },
+    headers: { 'X-API-Token': apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }, timeout);
   return readBody(res);
@@ -206,7 +206,7 @@ export async function corePost(blockchain: string, method: string, body: object,
   const url = buildUrl(baseUrl, getChainCode(blockchain), method);
   const res = await coreFetch(url, {
     method: 'POST',
-    headers: { 'X-Api-Key': apiKey, 'Content-Type': 'application/json' },
+    headers: { 'X-API-Token': apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }, timeout);
   return readBody(res);
@@ -223,7 +223,7 @@ export async function corePostRaw(blockchain: string, method: string, body: obje
   const url = buildUrl(baseUrl, getChainCode(blockchain), method);
   const res = await coreFetch(url, {
     method: 'POST',
-    headers: { 'X-Api-Key': apiKey, 'Content-Type': 'application/json' },
+    headers: { 'X-API-Token': apiKey, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }, timeout);
   if (isBusy(res)) noteBusy(res);
@@ -262,7 +262,8 @@ export async function coreGetTokenBalance(blockchain: string, address: string, c
 }
 
 export interface CoreTx {
-  status: number;
+  /** -2 not found, -1 failed, 0 in the mempool, 1 and above — confirmations (the block of the transaction counts as 1). */
+  confirmations: number;
   blockNumber: number | null;
   fee: string | null;
   parsed: any;
@@ -271,12 +272,12 @@ export interface CoreTx {
 
 export async function coreGetTx(blockchain: string, txHash: string): Promise<CoreTx> {
   const data = await coreGet(blockchain, 'getTransactionByHash', { txid: txHash });
-  if (data?.status === undefined) throw new Error('No status in response');
+  if (typeof data?.confirmations !== 'number') throw new Error('No confirmations in response');
   const heightRaw = data.height;
   const parsed = data.parsed || null;
   const feeRaw = parsed?.fee;
   return {
-    status: Number(data.status),
+    confirmations: data.confirmations,
     blockNumber: heightRaw != null && heightRaw !== '' ? Number(heightRaw) : null,
     fee: typeof feeRaw === 'string' ? feeRaw : null,
     parsed,
@@ -389,18 +390,27 @@ export async function corePollWebhooks(next: boolean, limit: number): Promise<Po
   return Array.isArray(data?.updates) ? data.updates : [];
 }
 
-export async function coreGetFeeRate(blockchain: string, method: string): Promise<{ rate: string; nextBaseFee: string | null }> {
-  const data = await coreGet(blockchain, method);
-  const next = data?.next_base_fee;
+/**
+ * The current fee rate (`getFeeRate`, one endpoint for EVM and UTXO networks): the
+ * `normal` level in the unit of the network (Gwei, `sat/vB`, …), the one prepare pays
+ * by default. On EVM it is a gas price with a margin: the base fee of the next block
+ * × 1.25 plus the tip. `nextBaseFee` is that base fee itself (`eip1559.base_fee`,
+ * Gwei): below it a transaction does not get into a block. Null where the network
+ * has none or it is zero (BSC).
+ */
+export async function coreGetFeeRate(blockchain: string): Promise<{ rate: string; nextBaseFee: string | null }> {
+  const data = await coreGet(blockchain, 'getFeeRate');
+  const next = data?.eip1559?.base_fee;
   return {
-    rate: String(data?.result ?? data?.normal ?? '0'),
+    rate: String(data?.normal ?? '0'),
     nextBaseFee: next != null && Number(next) > 0 ? String(next) : null,
   };
 }
 
-export async function coreGetFeeLevels(blockchain: string): Promise<{ slow: string; normal: string; fast: string; unit: string }> {
+/** The levels of `getFeeRate`: `slow`, `normal`, `fast`. The service does not name the unit — each network has its own (`feeInfo.unit`). */
+export async function coreGetFeeLevels(blockchain: string): Promise<{ slow: string; normal: string; fast: string }> {
   const data = await coreGet(blockchain, 'getFeeRate');
-  return { slow: String(data?.slow ?? ''), normal: String(data?.normal ?? ''), fast: String(data?.fast ?? ''), unit: String(data?.unit ?? '') };
+  return { slow: String(data?.slow ?? ''), normal: String(data?.normal ?? ''), fast: String(data?.fast ?? '') };
 }
 
 export async function coreSpeedUpTransaction(blockchain: string, body: object): Promise<any> {
@@ -414,9 +424,9 @@ export interface EnergyOffer {
   max_energy: number;
 }
 
-export async function coreGetEnergyOffer(blockchain: string, energy?: number): Promise<EnergyOffer> {
+export async function coreGetEnergyPrice(blockchain: string, energy?: number): Promise<EnergyOffer> {
   const params = energy != null ? { energy: String(energy) } : undefined;
-  return coreGet(blockchain, 'energy', params);
+  return coreGet(blockchain, 'getEnergyPrice', params);
 }
 
 export type EnergyOrderStatus = 'active' | 'pending' | 'failed' | 'stuck';
@@ -427,7 +437,6 @@ export interface EnergyOrder {
   address: string;
   energy: number;
   filled_energy: number;
-  duration: number;
   cost: number;
   refunded: number;
   /** When the energy is taken back, Unix seconds. */
@@ -435,18 +444,23 @@ export interface EnergyOrder {
   txid: string | null;
 }
 
-export async function coreOrderEnergy(
+export async function coreRentEnergy(
   blockchain: string,
   body: { address: string; energy: number; ref: string; max_cost: number },
 ): Promise<EnergyOrder> {
-  return corePost(blockchain, 'energy/order', body, 30000);
+  return corePost(blockchain, 'rentEnergy', body, 30000);
 }
 
 export async function coreGetEnergyOrder(blockchain: string, id: number): Promise<EnergyOrder> {
-  return coreGet(blockchain, `energy/order/${id}`);
+  return coreGet(blockchain, 'getEnergyOrder', { id: String(id) });
 }
 
-export interface AccountResource {
+/**
+ * Resources of a Tron address (`getResources`). The cabinet needs the network weights
+ * from here: they turn stake into energy — `energy = TRX × total_energy_limit /
+ * total_energy_weight`. The weights move with every block: read them, do not remember.
+ */
+export interface Resources {
   energy_limit: number;
   energy_used: number;
   total_energy_limit: number;
@@ -454,32 +468,51 @@ export interface AccountResource {
   activated: boolean;
 }
 
-export async function coreGetAccountResource(blockchain: string, address: string): Promise<AccountResource> {
-  return coreGet(blockchain, 'getAccountResource', { address });
+export async function coreGetResources(blockchain: string, address: string): Promise<Resources> {
+  return coreGet(blockchain, 'getResources', { address });
 }
 
-export async function coreGetCanDelegatedMaxSize(blockchain: string, owner: string): Promise<number> {
-  const data = await coreGet(blockchain, 'getCanDelegatedMaxSize', { address: owner, resource: 'ENERGY' });
-  return Number(data?.max_size || 0);
+/**
+ * How much stake the owner can still delegate for energy (`getDelegatable`): TRX as a
+ * decimal string; what is already delegated or in use the network has subtracted.
+ */
+export async function coreGetDelegatable(blockchain: string, address: string): Promise<string> {
+  const data = await coreGet(blockchain, 'getDelegatable', { address, resource: 'energy' });
+  return String(data?.amount ?? '0');
 }
 
-export async function coreGetDelegatedResource(blockchain: string, owner: string, receiver: string): Promise<number | null> {
-  const data = await coreGet(blockchain, 'getDelegatedResource', { owner_address: owner, receiver_address: receiver });
+/**
+ * How much stake the owner keeps delegated to the address for energy
+ * (`getDelegations`): TRX as a decimal string. The chain keeps one cumulative record
+ * per pair. `null` — the pair could not be asked about: the service leaves such a pair
+ * out of the answer rather than reporting zero (zero means "nothing is delegated").
+ */
+export async function coreGetDelegation(blockchain: string, address: string, receiver: string): Promise<string | null> {
+  const data = await coreGet(blockchain, 'getDelegations', { address, receiver, resource: 'energy' });
   const value = data?.delegations?.[receiver];
-  return value == null ? null : Number(value);
+  return value == null ? null : String(value);
 }
 
+/**
+ * Delegating stake and taking it back (`delegate` / `undelegate`). The answer is the
+ * same as from `prepareTransaction`: `prepared_id` and `hashes` to sign, then
+ * `sendPreparedTransaction`. The node gives the transaction about a minute to live —
+ * sign and send at once. The delegation has no lock: it can be taken back at any
+ * moment, with the same amount.
+ */
 export interface StakeTxBody {
-  owner_address: string;
-  receiver_address: string;
-  balance: number;
-  resource: 'ENERGY';
+  /** Whose stake it is — this address signs. */
+  address: string;
+  receiver: string;
+  /** Stake in TRX as a decimal string, not energy. The network does not delegate less than 1 TRX. */
+  amount: string;
+  resource: 'energy';
 }
 
-export async function coreDelegateResource(blockchain: string, body: StakeTxBody): Promise<any> {
-  return corePost(blockchain, 'delegateResource', body, 15000);
+export async function coreDelegate(blockchain: string, body: StakeTxBody): Promise<any> {
+  return corePost(blockchain, 'delegate', body, 15000);
 }
 
-export async function coreUndelegateResource(blockchain: string, body: StakeTxBody): Promise<any> {
-  return corePost(blockchain, 'undelegateResource', body, 15000);
+export async function coreUndelegate(blockchain: string, body: StakeTxBody): Promise<any> {
+  return corePost(blockchain, 'undelegate', body, 15000);
 }

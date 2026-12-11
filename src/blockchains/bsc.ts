@@ -14,6 +14,6 @@ export function register() {
     txHint: '0x + 64 hex',
     addressScan: true,
     tokenStandard: 'BEP-20',
-    feeInfo: { label: 'Gas', unit: 'Gwei', method: 'getGasPrice', decimals: 0 },
+    feeInfo: { label: 'Gas', unit: 'Gwei', decimals: 0 },
   });
 }

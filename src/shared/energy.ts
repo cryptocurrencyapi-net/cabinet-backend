@@ -1,5 +1,5 @@
 import {
-  coreGetEnergyOffer, coreOrderEnergy, CoreApiError, CoreBusyError,
+  coreGetEnergyPrice, coreRentEnergy, CoreApiError, CoreBusyError,
   type EnergyOffer, type EnergyOrder,
 } from './core-api.js';
 
@@ -36,7 +36,7 @@ export interface RentCheck {
 
 export async function canRentEnergy(blockchain: string, needed: number, minForOne: number): Promise<RentCheck> {
   try {
-    const offer = await coreGetEnergyOffer(blockchain);
+    const offer = await coreGetEnergyPrice(blockchain);
     if (belowMinimumOrder(needed, offer)) {
       return { ok: false, belowMin: true, reason: `${needed} energy is below the minimum order of ${offer.min_energy}` };
     }
@@ -59,15 +59,15 @@ export async function rentEnergy(
   minForOne: number,
   ref: string,
 ): Promise<RentResult> {
-  const offer = await coreGetEnergyOffer(blockchain);
+  const offer = await coreGetEnergyPrice(blockchain);
   if (belowMinimumOrder(needed, offer)) {
     throw new CoreApiError(BELOW_MINIMUM_ORDER, { need: needed, min_energy: offer.min_energy });
   }
   const energy = sizeEnergyOrder(needed, minForOne, offer);
   if (energy == null) throw new CoreApiError('not_enough_energy', { max_energy: offer.max_energy, need: minForOne });
 
-  const quote = await coreGetEnergyOffer(blockchain, energy);
+  const quote = await coreGetEnergyPrice(blockchain, energy);
   const max_cost = Math.ceil(quote.cost * MAX_COST_BUFFER);
-  const order = await coreOrderEnergy(blockchain, { address, energy, ref, max_cost });
+  const order = await coreRentEnergy(blockchain, { address, energy, ref, max_cost });
   return { order, energy };
 }
