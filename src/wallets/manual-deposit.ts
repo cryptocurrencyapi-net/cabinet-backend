@@ -1,5 +1,5 @@
 import { getDb } from '../db/connection.js';
-import { coreGetTx, coreGetAddressTransactions } from '../shared/core-api.js';
+import { coreGetTx, coreGetIncomingTransactions } from '../shared/core-api.js';
 import { handleAddressHit } from '../workers/tx-processor.js';
 import { logEvent } from '../shared/wallet-log.js';
 import { formatTokenAmount } from './service.js';
@@ -104,7 +104,7 @@ export async function manualDeposit(wallet: any, input: ManualDepositInput): Pro
   let entries: TxEntry[] = [];
 
   if (address && getBlockchainConfig(wallet.blockchain).addressScan) {
-    const list = await coreGetAddressTransactions(wallet.blockchain, address, {
+    const list = await coreGetIncomingTransactions(wallet.blockchain, address, {
       contract: asset && asset !== '_' ? asset : undefined,
       limit: LOOKUP_LIMIT,
     });

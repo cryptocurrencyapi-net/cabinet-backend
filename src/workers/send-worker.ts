@@ -612,7 +612,7 @@ const RECLAIM_RETRY_MS = 60_000;
 async function prepareStakeStep(send: any, blockchain: string): Promise<any | null> {
   const sun = trxToSun(send.amount);
   const body = {
-    address: send.from_address, receiver: send.to_address, amount: sunToTrx(sun), resource: 'energy' as const,
+    owner_address: send.from_address, receiver_address: send.to_address, amount: sunToTrx(sun), resource: 'energy' as const,
   };
 
   if (send.type === 'energy-delegate') {

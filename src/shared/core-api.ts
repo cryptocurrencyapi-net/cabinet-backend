@@ -250,15 +250,16 @@ function inUtxoQueue<T>(fn: () => Promise<T>): Promise<T> {
 export async function coreGetBalance(blockchain: string, address: string): Promise<string> {
   if (isUtxo(blockchain)) {
     const data = await inUtxoQueue(() => coreGet(blockchain, 'getBalance', { address, confirmations: '1' }));
-    return String(data?.result ?? '0');
+    return String(data?.balance ?? '0');
   }
   const data = await coreGet(blockchain, 'getBalance', { address });
-  return String(data?.result ?? '0');
+  return String(data?.balance ?? '0');
 }
 
+/** The token balance in the smallest units (`balance_raw`); the service also gives `balance` and `decimals` when it knows them. */
 export async function coreGetTokenBalance(blockchain: string, address: string, contract: string): Promise<string> {
   const data = await coreGet(blockchain, 'getTokenBalance', { address, contract });
-  return String(data?.result ?? '0');
+  return String(data?.balance_raw ?? '0');
 }
 
 export interface CoreTx {
@@ -285,7 +286,7 @@ export async function coreGetTx(blockchain: string, txHash: string): Promise<Cor
   };
 }
 
-export async function coreGetAddressTransactions(
+export async function coreGetIncomingTransactions(
   blockchain: string,
   address: string,
   opts: { contract?: string; limit?: number; minAmount?: string } = {},
@@ -294,7 +295,7 @@ export async function coreGetAddressTransactions(
   if (opts.contract) params.contract = opts.contract;
   if (opts.limit) params.limit = String(opts.limit);
   if (opts.minAmount) params.min_amount = opts.minAmount;
-  const data = await coreGet(blockchain, 'getAddressTransactions', params, 15000);
+  const data = await coreGet(blockchain, 'getIncomingTransactions', params, 15000);
   return Array.isArray(data?.transactions) ? data.transactions : [];
 }
 
@@ -356,13 +357,13 @@ export function shortfallFromRefusal(err: unknown): { balance_deficit: string; f
 }
 
 export async function coreGetRates(symbols?: string[]): Promise<{
-  convert: string; updated_at: number; stale: boolean;
+  currency: string; updated_at: number; stale: boolean;
   rates: Record<string, { price: string; name?: string; cmc_id?: number; quoted_at?: number }>;
 }> {
   const params = symbols?.length ? { symbols: symbols.join(',') } : undefined;
-  const data = await coreGetGlobal('rates', params);
+  const data = await coreGetGlobal('getRates', params);
   return {
-    convert: String(data?.convert || 'USD'),
+    currency: String(data?.currency || 'USD'),
     updated_at: Number(data?.updated_at) || 0,
     stale: !!data?.stale,
     rates: data?.rates && typeof data.rates === 'object' ? data.rates : {},
@@ -374,7 +375,7 @@ export async function coreGetStatus(blockchain: string): Promise<any> {
 }
 
 export async function coreGetCredits(): Promise<number> {
-  const data = await coreGetGlobal('credits');
+  const data = await coreGetGlobal('getCredits');
   return Number(data?.credits ?? 0);
 }
 
@@ -386,7 +387,7 @@ export interface PolledUpdate {
 }
 
 export async function corePollWebhooks(next: boolean, limit: number): Promise<PolledUpdate[]> {
-  const data = await corePostGlobal('webhooks/poll', { next, limit }, 15000);
+  const data = await corePostGlobal('pollWebhooks', { next, limit }, 15000);
   return Array.isArray(data?.updates) ? data.updates : [];
 }
 
@@ -487,8 +488,8 @@ export async function coreGetDelegatable(blockchain: string, address: string): P
  * per pair. `null` — the pair could not be asked about: the service leaves such a pair
  * out of the answer rather than reporting zero (zero means "nothing is delegated").
  */
-export async function coreGetDelegation(blockchain: string, address: string, receiver: string): Promise<string | null> {
-  const data = await coreGet(blockchain, 'getDelegations', { address, receiver, resource: 'energy' });
+export async function coreGetDelegation(blockchain: string, owner: string, receiver: string): Promise<string | null> {
+  const data = await coreGet(blockchain, 'getDelegations', { owner_address: owner, receiver_address: receiver, resource: 'energy' });
   const value = data?.delegations?.[receiver];
   return value == null ? null : String(value);
 }
@@ -502,8 +503,8 @@ export async function coreGetDelegation(blockchain: string, address: string, rec
  */
 export interface StakeTxBody {
   /** Whose stake it is — this address signs. */
-  address: string;
-  receiver: string;
+  owner_address: string;
+  receiver_address: string;
   /** Stake in TRX as a decimal string, not energy. The network does not delegate less than 1 TRX. */
   amount: string;
   resource: 'energy';

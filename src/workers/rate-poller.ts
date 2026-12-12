@@ -12,7 +12,7 @@ let busy = false;
 
 const latestRates = new Map<string, string>();
 let ratesStale = false;
-let ratesConvert = 'USD';
+let ratesCurrency = 'USD';
 
 export function getLatestRate(symbol: string): string | null {
   return latestRates.get(symbol.toUpperCase()) ?? null;
@@ -22,8 +22,8 @@ export function areRatesStale(): boolean {
   return ratesStale;
 }
 
-export function getRatesConvert(): string {
-  return ratesConvert;
+export function getRatesCurrency(): string {
+  return ratesCurrency;
 }
 
 export function startRatePoller() {
@@ -53,7 +53,7 @@ async function readRates() {
   try {
     const data = await coreGetRates();
     ratesStale = data.stale;
-    ratesConvert = data.convert;
+    ratesCurrency = data.currency;
 
     for (const [symbolRaw, info] of Object.entries(data.rates)) {
       const price = typeof info?.price === 'string' ? info.price : '';

@@ -45,7 +45,7 @@ show (the client library emits `stale {all: true}` for this). Reconnect with a g
 |---|---|---|
 | `chain.status` | `blockchain, head, safe, processed, lag` | The watching service's progress (every 5 s per chain). `lag` = `safe − processed`. |
 | `chain.fee` | `blockchain, fee_rate` | Gas / energy price in `meta.blockchains[].fee_info.unit` (every minute). |
-| `rate` | `symbol, price, stale` | Coin price in `meta.rates_convert`; `stale` — the service stopped updating prices. |
+| `rate` | `symbol, price, stale` | Coin price in `meta.rates_currency`; `stale` — the service stopped updating prices. |
 | `wallet.counters` | `wallet_id` + any of `deposits, sends, notifications, addresses_paid, addresses_total` | Tab counters; only the fields that changed are present. |
 | `address.balance` | `wallet_id, address_id, contract, balance` | A balance was read from the network. `contract: null` — native coin. |
 | `resource.changed` | `wallet_id` (absent for `logs`, `channels`, `api_keys`, `sessions`, `wallets`, and for `notifications` of account events), `resource` | A list changed — fetch it again. |

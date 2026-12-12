@@ -10,7 +10,7 @@ import { getVerifyThresholdMs } from '../wallets/service.js';
 import { SendStatus, DepositStatus, WebhookStatus } from '../shared/status.js';
 import { PUSH_THRESHOLD_MS } from '../workers/send-worker.js';
 import { getLatestFeeRate } from '../workers/fee-poller.js';
-import { getLatestRate, areRatesStale, getRatesConvert } from '../workers/rate-poller.js';
+import { getLatestRate, areRatesStale, getRatesCurrency } from '../workers/rate-poller.js';
 import { formatUnits } from '../shared/units.js';
 import { DOMAIN_EVENTS } from '../events/bus.js';
 import { cutoff24h } from '../shared/helpers.js';
@@ -118,7 +118,7 @@ export const metaGet = defineMethod({
     }),
     events: Type.Array(Type.Object({ name: Type.String(), description: Type.String() }), { description: 'Domain events a notification channel can subscribe to' }),
     push_threshold_ms: Type.Integer({ description: 'A broadcast send can be pushed this long after broadcast' }),
-    rates_convert: Type.String({ description: 'Currency of `rates.get` prices' }),
+    rates_currency: Type.String({ description: 'Currency of `rates.get` prices' }),
     per_page_max: Type.Integer(),
   }),
   async handler() {
@@ -129,7 +129,7 @@ export const metaGet = defineMethod({
       statuses: { send: { ...SendStatus }, deposit: { ...DepositStatus }, delivery: Object.values(WebhookStatus) },
       events: DOMAIN_EVENTS.map((name) => ({ name, description: EVENT_DESCRIPTIONS[name] || name })),
       push_threshold_ms: PUSH_THRESHOLD_MS,
-      rates_convert: getRatesConvert(),
+      rates_currency: getRatesCurrency(),
       per_page_max: 100,
     };
   },
@@ -239,8 +239,8 @@ export const rateGet = defineMethod({
   input: SymbolInput,
   output: Type.Object({
     symbol: Type.String(),
-    price: Nullable(Type.String({ description: 'Decimal string, in `convert`' })),
-    convert: Type.String(),
+    price: Nullable(Type.String({ description: 'Decimal string, in `currency`' })),
+    currency: Type.String(),
     stale: Type.Boolean({ description: 'The service stopped updating prices — do not trust this one' }),
   }),
   async handler(_ctx, input) {
@@ -250,7 +250,7 @@ export const rateGet = defineMethod({
       const last = await getDb()('rate_stats').where('symbol', symbol).orderBy('minute', 'desc').first();
       price = last?.price || null;
     }
-    return { symbol, price, convert: getRatesConvert(), stale: areRatesStale() };
+    return { symbol, price, currency: getRatesCurrency(), stale: areRatesStale() };
   },
 });
 

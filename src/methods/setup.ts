@@ -108,7 +108,7 @@ async function coreCheck(url: string, key: string): Promise<number> {
   const problem = coreUrlProblem(url);
   if (problem) throw new Error(`the URL: ${problem}`);
   const base = url.trim().replace(/\/+$/, '');
-  const res = await fetch(`${base}/api/credits`, { headers: { 'X-API-Token': key.trim() }, signal: AbortSignal.timeout(10_000) });
+  const res = await fetch(`${base}/api/getCredits`, { headers: { 'X-API-Token': key.trim() }, signal: AbortSignal.timeout(10_000) });
   const text = await res.text();
   let data: any = null;
   try { data = JSON.parse(text); } catch { /* not JSON */ }

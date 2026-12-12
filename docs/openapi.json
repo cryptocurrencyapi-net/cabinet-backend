@@ -1258,7 +1258,7 @@
                     "statuses",
                     "events",
                     "push_threshold_ms",
-                    "rates_convert",
+                    "rates_currency",
                     "per_page_max"
                   ],
                   "properties": {
@@ -1455,7 +1455,7 @@
                       "description": "A broadcast send can be pushed this long after broadcast",
                       "type": "integer"
                     },
-                    "rates_convert": {
+                    "rates_currency": {
                       "description": "Currency of `rates.get` prices",
                       "type": "string"
                     },
@@ -2069,7 +2069,7 @@
                   "required": [
                     "symbol",
                     "price",
-                    "convert",
+                    "currency",
                     "stale"
                   ],
                   "properties": {
@@ -2079,7 +2079,7 @@
                     "price": {
                       "anyOf": [
                         {
-                          "description": "Decimal string, in `convert`",
+                          "description": "Decimal string, in `currency`",
                           "type": "string"
                         },
                         {
@@ -2087,7 +2087,7 @@
                         }
                       ]
                     },
-                    "convert": {
+                    "currency": {
                       "type": "string"
                     },
                     "stale": {
